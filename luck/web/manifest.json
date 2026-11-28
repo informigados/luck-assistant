@@ -1,0 +1,17 @@
+{
+  "name": "Luck Assistant",
+  "short_name": "Luck",
+  "lang": "en",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080a0b",
+  "theme_color": "#080a0b",
+  "icons": [
+    {
+      "src": "/static/assets/luck-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

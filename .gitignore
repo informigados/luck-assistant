@@ -1,0 +1,14 @@
+.venv/
+.venv-*/
+__pycache__/
+*.pyc
+*.egg-info/
+.env
+.env.*
+data/
+output/
+.playwright-cli/
+dist/
+build/
+/docs/
+/tests/

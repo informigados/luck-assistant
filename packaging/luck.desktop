@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Luck Assistant
+Comment=Local desktop assistant
+Exec=/opt/luck-assistente/Luck
+Icon=luck-assistente
+Terminal=false
+Categories=Utility;

@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#080b0c" />
+    <title>Luck Assistant</title>
+    <link rel="icon" type="image/svg+xml" href="/static/assets/luck-icon.svg" />
+    <link rel="manifest" href="/static/manifest.json" />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <svg class="icon-sprite" aria-hidden="true">
+      <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l2-7 4 14 2-7h6"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v9H3z"/><path d="M12 11v5m-2-2 2 2 2-2"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21m-3 0h6"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="m3 4 18 8-18 8 3-8zM6 12h15"/></symbol>
+      <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 3h13l3 3v15H4z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10m4 0h2M4 12h3m4 0h9M4 18h8m4 0h4"/><circle cx="16" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="14" cy="18" r="2"/></symbol>
+      <symbol id="i-events" viewBox="0 0 24 24"><path d="M5 5h14M5 12h14M5 19h14"/><circle cx="3" cy="5" r=".7"/><circle cx="3" cy="12" r=".7"/><circle cx="3" cy="19" r=".7"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></symbol>
+      <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M7 5.5a8 8 0 1 0 10 0"/></symbol>
+      <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 0-5 2.2A3.5 3.5 0 0 0 4.5 13 3.5 3.5 0 0 0 9 18v2M15 4a3 3 0 0 1 5 2.2 3.5 3.5 0 0 1-.5 6.8A3.5 3.5 0 0 1 15 18v2M9 4v16M15 4v16M9 8h3m0 4h3m-6 4h3"/></symbol>
+      <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2m2-4v8m3-11v14m3-10v6m3-8v10m3-5h2"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-4 4 4-4 4 4M4 15v5h16v-5"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5-3.2 8.4-8 10-4.8-1.6-8-5-8-10V6z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></symbol>
+    </svg>
+
+    <a class="skip-link" href="#conversation">Ir para a conversa</a>
+    <main class="app-shell" id="main">
+      <aside class="sidebar">
+        <div class="brand">
+          <img src="/static/assets/luck-icon.svg" alt="Luck" class="brand-icon" />
+          <div>
+            <p class="eyebrow">Assistente pessoal</p>
+            <h1>Luck</h1>
+          </div>
+        </div>
+
+        <section class="status-block" aria-label="Status">
+          <div class="status-line" role="status">
+            <span class="pulse" id="statusPulse" aria-hidden="true"></span>
+            <span id="statusText">Carregando</span>
+          </div>
+          <dl>
+            <div><dt>Palavra-chave</dt><dd id="wakeWordLabel">Luck</dd></div>
+            <div><dt>Ativação</dt><dd id="activationModeLabel">Obrigatória</dd></div>
+            <div><dt>Inteligência</dt><dd id="modelLabel">IA local</dd></div>
+            <div><dt>Voz</dt><dd id="voiceStatus">Verificando</dd></div>
+          </dl>
+        </section>
+
+        <nav class="quick-actions" aria-label="Comandos rápidos">
+          <button type="button" data-command-key="status"><svg class="icon"><use href="#i-activity"/></svg><span>Status</span></button>
+          <button type="button" data-command-key="time"><svg class="icon"><use href="#i-clock"/></svg><span>Hora</span></button>
+          <button type="button" data-command-key="downloads"><svg class="icon"><use href="#i-folder"/></svg><span>Downloads</span></button>
+          <button type="button" data-command-key="search" data-fill-only="true"><svg class="icon"><use href="#i-search"/></svg><span>Pesquisar</span></button>
+        </nav>
+
+        <p class="privacy-note"><svg class="icon"><use href="#i-shield"/></svg><span>Voz do navegador e pesquisas podem usar a internet.</span></p>
+      </aside>
+
+      <section class="workspace">
+        <header class="topbar">
+          <div>
+            <h2>Comandos e conversa</h2>
+          </div>
+          <button class="danger icon-button" id="shutdownBtn" type="button">
+            <svg class="icon"><use href="#i-power"/></svg><span>Encerrar</span>
+          </button>
+        </header>
+
+        <div class="chat-tools">
+          <label><input id="rememberChat" type="checkbox" aria-describedby="historyHint" /><span>Guardar conversa neste navegador</span></label>
+          <div class="chat-actions">
+            <button id="exportChat" type="button" disabled>Exportar</button>
+            <button id="resumeChat" type="button" hidden>Retomar contexto</button>
+            <button id="clearChat" type="button" disabled>Limpar conversa</button>
+            <button id="cancelReply" type="button" hidden>Cancelar resposta</button>
+          </div>
+          <p id="historyHint" class="field-hint">Consulte ou exporte o histórico salvo. Para reutilizá-lo com a IA, escolha Retomar contexto.</p>
+          <p id="historyStatus" class="field-hint" role="status" hidden></p>
+        </div>
+        <section class="conversation" id="conversation" role="log" aria-live="polite" aria-relevant="additions text" aria-label="Conversa com o Luck" tabindex="0"></section>
+
+        <div class="voice-strip" id="voiceStrip">
+          <div class="voice-feedback"><svg class="icon"><use href="#i-wave"/></svg><strong id="voiceStateLabel">Verificando</strong></div>
+          <p class="voice-hint" id="voiceHint" aria-live="polite">Verificando recursos de voz.</p>
+          <button type="button" id="stopVoiceBtn" disabled>Pausar voz</button>
+        </div>
+        <p class="visually-hidden" id="requestStatus" role="status"></p>
+        <form class="composer" id="messageForm">
+          <input id="messageInput" name="message" autocomplete="off" maxlength="8000" enterkeyhint="send" placeholder="Pergunte ou peça uma ação ao Luck" aria-label="Mensagem para o Luck" />
+          <button class="voice-button icon-button" id="voiceBtn" type="button" title="Falar com o Luck" aria-pressed="false" aria-describedby="voiceHint">
+            <svg class="icon"><use href="#i-mic"/></svg><span>Falar</span>
+          </button>
+          <button class="icon-button" type="submit"><svg class="icon"><use href="#i-send"/></svg><span>Enviar</span></button>
+        </form>
+      </section>
+
+      <aside class="inspector">
+        <section class="language-section">
+          <div class="section-heading">
+            <svg class="icon section-icon"><use href="#i-globe"/></svg>
+            <h2>Preferências</h2>
+          </div>
+          <label class="language-field"><span>Idioma da interface</span><select id="languageSelect"><option value="en" lang="en">English</option><option value="pt-BR" lang="pt-BR">Português do Brasil</option><option value="es" lang="es">Español</option></select></label>
+        </section>
+
+        <nav class="inspector-nav" aria-label="Painéis" role="tablist">
+          <button class="panel-tab active" id="settingsTab" role="tab" aria-controls="settingsPanel" type="button" data-panel-target="settingsPanel" aria-selected="true">
+            <svg class="icon"><use href="#i-sliders"/></svg><span>Configurações</span>
+          </button>
+          <button class="panel-tab" id="eventsTab" role="tab" aria-controls="eventsPanel" tabindex="-1" type="button" data-panel-target="eventsPanel" aria-selected="false">
+            <svg class="icon"><use href="#i-events"/></svg><span>Eventos</span><span class="counter" id="eventsCount">0</span>
+          </button>
+        </nav>
+
+        <section class="inspector-panel active" id="settingsPanel" role="tabpanel" aria-labelledby="settingsTab">
+          <form id="configForm" class="settings-form">
+            <fieldset>
+              <legend><svg class="icon"><use href="#i-brain"/></svg><span>Inteligência</span></legend>
+              <label><span>Modo de IA</span><select id="aiMode" name="ai_mode"><option value="local">Local — recomendado</option><option value="online">Online — compatível</option><option value="off">Sem IA</option></select></label>
+              <p class="field-hint" id="aiPrivacyHint">O processamento local preserva seus dados no computador.</p>
+              <label id="replyLengthField"><span>Tamanho da resposta</span><select name="response_style" id="responseStyle"><option value="adaptive">Adaptável</option><option value="short">Curta</option><option value="medium">Média</option><option value="detailed">Detalhada</option></select></label>
+              <p class="field-hint" id="replyLengthHint">Você também pode pedir mais ou menos detalhes na mensagem.</p>
+              <div class="conditional-group" data-ai-mode="local">
+                <label><span>URL do Ollama</span><input id="ollamaUrl" name="ollama_url" type="url" inputmode="url" value="http://127.0.0.1:11434" /></label>
+                <label><span>Modelo local</span><input id="ollamaModel" name="ollama_model" maxlength="128" value="auto" list="localModelSuggestions" /></label>
+                <datalist id="localModelSuggestions"></datalist>
+                <button class="secondary-button" id="testOllama" type="button">Testar conexão com Ollama</button>
+                <p class="field-hint" id="ollamaConnectionStatus" role="status" hidden></p>
+              </div>
+              <div class="conditional-group" data-ai-mode="online" hidden>
+                <label><span>Endpoint compatível</span><input id="onlineAiUrl" name="online_ai_url" type="url" value="https://api.openai.com/v1" /></label>
+                <label><span>Modelo online</span><input id="onlineAiModel" name="online_ai_model" maxlength="128" /></label>
+                <label><span>Variável da chave</span><input id="onlineAiKeyEnv" name="online_ai_key_env" maxlength="64" value="LUCK_ONLINE_API_KEY" /></label>
+                <small class="field-hint">A chave fica em uma variável do Windows e nunca é salva pelo Luck.</small>
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend><svg class="icon"><use href="#i-wave"/></svg><span>Voz</span></legend>
+              <label><span>Síntese de voz</span><select id="ttsProvider" name="tts_provider"><option value="browser">Navegador</option><option value="windows">Windows nativo</option><option value="piper">Piper offline</option></select></label>
+              <label><span>Voz de resposta</span><select id="ttsVoice" name="tts_voice"><option value="">Automática</option></select></label>
+              <label><span id="ttsRateLabel">Velocidade</span><input id="ttsRate" name="tts_rate" type="range" min="-10" max="10" value="0" aria-labelledby="ttsRateLabel" /><output id="ttsRateValue" for="ttsRate">0</output></label>
+              <button class="secondary-button icon-button" id="previewVoiceBtn" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Ouvir prévia</span></button>
+              <label><span>Reconhecimento de fala</span><select id="sttProvider" name="stt_provider"><option value="browser">Navegador</option><option value="whisper">Whisper offline</option></select></label>
+              <label id="sttModelField" hidden><span>Modelo Whisper</span><select id="sttModel" name="stt_model"><option value="tiny">Tiny — mais rápido</option><option value="base">Base</option><option value="small">Small — recomendado</option><option value="medium">Medium</option><option value="large-v3">Large v3 — mais preciso</option></select></label>
+              <div class="toggle-stack">
+                <label class="toggle-row"><span>Responder falando</span><input id="speakReplies" name="speak_replies" type="checkbox" checked /></label>
+                <label class="toggle-row"><span>Escuta contínua</span><input id="continuousVoice" name="continuous_voice" type="checkbox" /></label>
+              </div>
+              <label class="upload-button" for="voiceFiles"><svg class="icon"><use href="#i-upload"/></svg><span>Importar voz Piper</span></label>
+              <input class="visually-hidden" id="voiceFiles" type="file" accept=".onnx,.json" multiple />
+              <small class="field-hint" id="voiceImportStatus">Envie o par seguro .onnx + .json. Executáveis não são aceitos.</small>
+            </fieldset>
+
+            <fieldset>
+              <legend><svg class="icon"><use href="#i-activity"/></svg><span>Ativação e sistema</span></legend>
+              <label class="toggle-row"><span>Exigir palavra-chave</span><input id="requireWakeWord" name="require_wake_word" type="checkbox" checked /></label>
+              <label><span>Palavra-chave</span><input id="wakeWord" name="wake_word" value="Luck" maxlength="64" /></label>
+              <label><span>Variações reconhecidas</span><textarea id="wakeWordAliases" name="wake_word_aliases" rows="3" maxlength="1300" placeholder="Luke, Lucke, Luque, Lack"></textarea></label>
+              <label><span>Pasta de busca local</span><input id="searchRoot" name="search_root" /></label>
+              <label><span>Máximo de resultados</span><input id="maxSearchResults" name="max_search_results" type="number" min="1" max="100" /></label>
+            </fieldset>
+
+            <button class="save-button icon-button" type="submit"><svg class="icon"><use href="#i-save"/></svg><span>Salvar configurações</span></button>
+          </form>
+          <section class="settings-form" id="updatePanel" aria-labelledby="updateTitle">
+            <h3 id="updateTitle">Atualizações</h3>
+            <p class="field-hint" id="updateStatus" role="status">Verificando canal de atualização…</p>
+            <div class="chat-actions">
+              <button type="button" id="checkUpdate" disabled>Buscar atualizações</button>
+              <button type="button" id="installUpdate" hidden>Baixar e instalar</button>
+            </div>
+          </section>
+        </section>
+
+        <section class="inspector-panel" id="eventsPanel" role="tabpanel" aria-labelledby="eventsTab" hidden>
+          <div class="panel-title"><h2>Eventos recentes</h2></div>
+          <ol class="events" id="events"></ol>
+          <p class="empty-state" id="eventsEmpty">Nenhuma atividade registrada nesta sessão.</p>
+        </section>
+      </aside>
+    </main>
+    <script src="/static/i18n.js"></script>
+    <script src="/static/app.js"></script>
+    <script src="/static/updates.js"></script>
+  </body>
+</html>

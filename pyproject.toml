@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "luck-assistant"
+dynamic = ["version", "dependencies", "optional-dependencies"]
+description = "Local desktop assistant for chat, voice, web search, and local commands."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+
+[project.scripts]
+luck = "luck.launcher:main"
+
+[tool.setuptools]
+packages = ["luck"]
+include-package-data = false
+
+[tool.setuptools.package-data]
+luck = ["web/*", "web/assets/*"]
+
+[tool.setuptools.dynamic]
+version = {attr = "luck.__version__"}
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools.dynamic.optional-dependencies]
+voz = {file = ["requirements-voice.txt"]}

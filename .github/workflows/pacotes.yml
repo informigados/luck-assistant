@@ -1,0 +1,91 @@
+name: Gerar pacotes de distribuição
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            target: windows-x64
+          - os: ubuntu-22.04
+            target: linux-x64
+          - os: macos-15
+            target: macos-arm64
+          - os: macos-15-intel
+            target: macos-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -r packaging/build-requirements.txt -r requirements.txt
+      - run: python -m pip check
+      - run: python -m PyInstaller --noconfirm packaging/luck.spec
+      - name: Pacote Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = python -c 'from luck import __version__; print(__version__)'
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          & $iscc "/DVersion=$version" "/DRepository=$env:GITHUB_REPOSITORY" packaging/windows.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((& dist/Luck/Luck.exe --version) -ne $version) { throw 'Unexpected Windows binary version' }
+      - name: Pacote Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          version=$(python -c 'from luck import __version__; print(__version__)')
+          bash packaging/linux-deb.sh "$version"
+          dpkg-deb --extract dist/Luck-*-linux-amd64.deb build/deb-smoke
+          test "$(build/deb-smoke/opt/luck-assistente/Luck --version)" = "$version"
+      - name: Pacote macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          version=$(python -c 'from luck import __version__; print(__version__)')
+          test "$(dist/Luck.app/Contents/MacOS/Luck --version)" = "$version"
+          mkdir build/dmg
+          ditto dist/Luck.app build/dmg/Luck.app
+          ln -s /Applications build/dmg/Applications
+          hdiutil create -volname 'Luck Assistant' -srcfolder build/dmg -format UDZO "dist/Luck-$version-$TARGET.dmg"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Luck-${{ matrix.target }}
+          path: |
+            dist/Luck-Setup-*.exe
+            dist/Luck-*-linux-*.deb
+            dist/Luck-*-macos-*.dmg
+          if-no-files-found: error
+
+  python:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+      - run: python -m pip install build==1.5.0
+      - run: python -m build
+      - run: python -m pip install dist/*.whl
+      - run: luck --version
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Luck-python
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error

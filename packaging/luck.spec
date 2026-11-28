@@ -1,0 +1,28 @@
+import sys
+from pathlib import Path
+
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
+
+root = Path(SPECPATH).parent
+mac = sys.platform == "darwin"
+windows = sys.platform == "win32"
+icon = str(root / "packaging" / "luck.ico") if windows else None
+resources = [(str(root / "luck" / "web"), "luck/web")]
+if not windows:
+    resources.append((str(root / "LICENSE"), "."))
+analysis = Analysis(
+    [str(root / "packaging" / "entry.py")],
+    pathex=[str(root)],
+    datas=resources + collect_data_files("ddgs") + copy_metadata("ddgs", recursive=True),
+    hiddenimports=collect_submodules("ddgs"),
+    excludes=["faster_whisper", "ctranslate2"],
+)
+archive = PYZ(analysis.pure)
+program = EXE(archive, analysis.scripts, [], exclude_binaries=True, name="Luck", console=not mac, icon=icon, upx=False)
+programs = [program]
+if windows:
+    programs.append(EXE(archive, analysis.scripts, [], exclude_binaries=True,
+                        name="LuckDesktop", console=False, icon=icon, upx=False))
+bundle = COLLECT(*programs, analysis.binaries, analysis.datas, name="Luck", upx=False)
+if mac:
+    app = BUNDLE(bundle, name="Luck.app", bundle_identifier="app.luck.assistente")

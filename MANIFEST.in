@@ -1,0 +1,5 @@
+include Luck.bat
+include LICENSE CHANGELOG.md CONTRIBUTING.md SECURITY.md
+recursive-include packaging *.py *.spec *.txt *.iss *.sh *.desktop *.md *.ico
+prune docs
+prune tests

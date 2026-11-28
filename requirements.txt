@@ -1,0 +1,3 @@
+# Pesquisa web com títulos, trechos e fontes, sem chave de API.
+ddgs>=9.5,<10
+pywin32>=311,<313; sys_platform == 'win32'
