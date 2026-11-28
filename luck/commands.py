@@ -181,9 +181,17 @@ def run_local_command(message: str, search_root: str, max_results: int, *, local
     if search_match:
         query = search_match.group(1).strip()
         try:
-            sources = search_web(query)
+            search = search_web(query) if locale == "pt-BR" else search_web(query, locale=locale)
         except ValueError as exc:
             return CommandResult(True, str(exc), "web_search_error")
+        # Older integrations may still provide a plain list of sources.
+        sources = search if isinstance(search, list) else search["results"]
+        if isinstance(search, dict) and search.get("unavailable"):
+            providers = ", ".join(row["name"] for row in search["providers"])
+            message = {"en": f"Search providers unavailable ({providers}).",
+                       "es": f"Proveedores de búsqueda no disponibles ({providers})."}.get(
+                           locale, f"Provedores de busca indisponíveis ({providers}).")
+            return CommandResult(True, message, "web_search_error")
         if not sources:
             reply = {
                 "en": f"No results found for {query}.",

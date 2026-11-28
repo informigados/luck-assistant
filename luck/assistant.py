@@ -22,6 +22,7 @@ class LuckAssistant:
         self.started_at = datetime.now()
         self._histories: OrderedDict[str, list[dict[str, str]]] = OrderedDict()
         self._active_sessions: dict[str, threading.Event] = {}
+        self._completed_replies: OrderedDict[tuple[str, str], tuple[str, dict]] = OrderedDict()
         self.events: list[dict[str, str]] = []
         self._lock = threading.RLock()
         self._chat_slots = threading.BoundedSemaphore(value=2)
@@ -49,6 +50,7 @@ class LuckAssistant:
                 "online_ai_model", "online_ai_key_env",
             )):
                 self._histories.clear()
+                self._completed_replies.clear()
             self.config = updated
             self._event("config", "Configuração atualizada.")
             return self.config
@@ -56,6 +58,8 @@ class LuckAssistant:
     def reset_conversation(self, session_id: str) -> None:
         with self._lock:
             self._histories.pop(session_id, None)
+            for key in [key for key in self._completed_replies if key[0] == session_id]:
+                del self._completed_replies[key]
 
     def cancel_reply(self, session_id: str) -> None:
         with self._lock:
@@ -86,6 +90,7 @@ class LuckAssistant:
 
     async def handle_message(
         self, text: str, on_chunk=None, *, locale: str = "pt-BR", session_id: str = "legacy",
+        request_id: str | None = None, retry: bool = False,
     ) -> dict[str, object]:
         text = text.strip()
         if len(text) > 8000:
@@ -99,6 +104,12 @@ class LuckAssistant:
         with self._lock:
             config = self.config
             wake_word_pattern = self._wake_word_pattern()
+            key = (session_id, request_id) if request_id else None
+            previous = self._completed_replies.get(key) if key else None
+            if previous:
+                if previous[0] != text:
+                    raise ValueError("Request identifier is already in use.")
+                return previous[1]
 
         has_wake_word = wake_word_pattern.match(text)
         activated = not config.require_wake_word or has_wake_word
@@ -119,14 +130,14 @@ class LuckAssistant:
                 "en": "I'm listening.",
                 "es": "Te escucho.",
             }.get(locale, "Estou ouvindo."), "action": "empty"}
-        command_result = run_local_command(
+        command_result = None if retry else run_local_command(
             cleaned,
             search_root=config.search_root,
             max_results=config.max_search_results,
             locale=locale,
         )
 
-        if command_result.handled:
+        if command_result and command_result.handled:
             self._event(command_result.action, "Comando processado.")
             return {
                 "activated": True,
@@ -146,6 +157,11 @@ class LuckAssistant:
             return {"activated": True, "response": answer, "action": "chat_off"}
 
         with self._lock:
+            previous = self._completed_replies.get(key) if key else None
+            if previous:
+                if previous[0] != text:
+                    raise ValueError("Request identifier is already in use.")
+                return previous[1]
             if session_id in self._active_sessions or not self._chat_slots.acquire(blocking=False):
                 return {
                     "activated": True,
@@ -174,12 +190,14 @@ class LuckAssistant:
             if config.ai_mode == "online":
                 client = OnlineAIClient(config.online_ai_url, config.online_ai_model, config.online_ai_key_env,
                                         locale=locale, response_style=config.response_style)
-                answer = await client.chat(cleaned, previous_turns)
+                answer = await client.chat(cleaned, previous_turns, on_chunk=emit_chunk if on_chunk else None)
                 event_message = "Conversa respondida pela IA online."
             else:
                 client = OllamaClient(config.ollama_url, config.ollama_model, locale=locale, response_style=config.response_style)
                 answer = await client.chat(cleaned, previous_turns, on_chunk=emit_chunk if on_chunk else None)
                 event_message = "Conversa respondida pela IA local."
+            result = {"activated": True, "response": answer, "action": "chat", "context_messages": 0,
+                      "reply_limited": bool(getattr(answer, "limited", False))}
             with self._lock:
                 if cancelled.is_set():
                     raise ReplyCancelled
@@ -189,14 +207,29 @@ class LuckAssistant:
                         {"role": "assistant", "content": answer[:8000]},
                     ))
                     del history[:-12]
+                    result["context_messages"] = len(history)
+                    if key:
+                        cached = ({**result, "response": answer[:100_000], "reply_limited": True}
+                                  if len(answer) > 100_000 else result)
+                        self._completed_replies[key] = (text, cached)
+                        if len(self._completed_replies) > 32:
+                            self._completed_replies.popitem(last=False)
         except ReplyCancelled:
             return {"activated": True, "response": "", "action": "canceled"}
+        except (BrokenPipeError, ConnectionResetError):
+            raise
+        except (OSError, ValueError, RecursionError):
+            return {"activated": True, "response": {
+                "en": "AI could not complete the reply. You can retry the request.",
+                "es": "La IA no pudo completar la respuesta. Puedes reintentar la solicitud.",
+            }.get(locale, "A IA não conseguiu concluir a resposta. Você pode reenviar a solicitação."),
+                "action": "chat_error", "retryable": True}
         finally:
             with self._lock:
                 del self._active_sessions[session_id]
                 self._chat_slots.release()
         self._event("chat", event_message)
-        return {"activated": True, "response": answer, "action": "chat"}
+        return result
 
     def config_snapshot(self) -> LuckConfig:
         with self._lock:

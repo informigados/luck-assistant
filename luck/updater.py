@@ -67,7 +67,8 @@ def installed_repository() -> str | None:
 
 
 def status() -> dict[str, object]:
-    return {"current_version": __version__, "enabled": installed_repository() is not None}
+    repository = installed_repository()
+    return {"current_version": __version__, "enabled": repository is not None, "repository": repository}
 
 
 def parse_release(payload: object, repository: str) -> Release | None:
@@ -95,7 +96,7 @@ def parse_release(payload: object, repository: str) -> Release | None:
     raise UpdateError("The release is missing a verified Windows installer.")
 
 
-def latest_release(repository: str) -> Release | None:
+def fetch_release(repository: str) -> dict:
     request = Request(f"https://api.github.com/repos/{repository}/releases/latest", headers={
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2026-03-10",
@@ -108,7 +109,10 @@ def latest_release(repository: str) -> Release | None:
             raw = response.read(1024 * 1024 + 1)
         if len(raw) > 1024 * 1024:
             raise UpdateError("GitHub release information exceeds the allowed size.")
-        return parse_release(json.loads(raw), repository)
+        payload = json.loads(raw)
+        if not isinstance(payload, dict):
+            raise UpdateError("GitHub returned invalid release information.")
+        return payload
     except HTTPError as exc:
         exc.close()
         if exc.code == 404:
@@ -116,6 +120,10 @@ def latest_release(repository: str) -> Release | None:
         raise UpdateError(f"GitHub could not check for updates (HTTP {exc.code}).") from exc
     except (OSError, json.JSONDecodeError, UnicodeError, RecursionError) as exc:
         raise UpdateError("Could not read release information from GitHub.") from exc
+
+
+def latest_release(repository: str) -> Release | None:
+    return parse_release(fetch_release(repository), repository)
 
 
 def download(release: Release, target: Path) -> None:
@@ -135,11 +143,13 @@ def download(release: Release, target: Path) -> None:
 
 
 def check() -> dict[str, object]:
-    repository = installed_repository()
-    if repository is None:
-        return status()
-    release = latest_release(repository)
-    return {**status(), "version": release.version if release else None}
+    result = status()
+    repository = result["repository"]
+    if not isinstance(repository, str):
+        return result
+    payload = fetch_release(repository)
+    release = parse_release(payload, repository)
+    return {**result, "version": release.version if release else None, "latest_version": payload["tag_name"][1:]}
 
 
 def install(version: str) -> None:

@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from typing import Callable
 
-from .replies import output_budget, reply_style, system_prompt
+from .replies import ProviderReply, output_budget, reply_style, system_prompt
 
 MAX_OLLAMA_RESPONSE = 10 * 1024 * 1024
 
@@ -117,9 +117,7 @@ class OllamaClient:
                     while True:
                         line = response.readline(MAX_OLLAMA_RESPONSE + 1)
                         if not line:
-                            if parts:
-                                raise ValueError("A resposta do modelo terminou antes da confirmação de conclusão.")
-                            break
+                            raise ValueError("A resposta do modelo terminou antes da confirmação de conclusão.")
                         size += len(line)
                         if size > MAX_OLLAMA_RESPONSE:
                             raise ValueError("Resposta excedeu o limite.")
@@ -132,7 +130,9 @@ class OllamaClient:
                             on_chunk(chunk)
                         if item.get("done"):
                             break
-                    return "".join(parts).strip() or "Sem resposta do modelo local."
+                    if not parts:
+                        raise ValueError("Sem resposta do modelo local.")
+                    return ProviderReply("".join(parts).strip(), limited=item.get("done_reason") == "length")
                 raw_response = response.read(MAX_OLLAMA_RESPONSE + 1)
                 if len(raw_response) > MAX_OLLAMA_RESPONSE:
                     return "A resposta da IA local excedeu o limite de segurança."
@@ -142,11 +142,12 @@ class OllamaClient:
                 raise
             return f"Não consegui falar com a IA local agora ({type(exc).__name__})."
         except (OSError, ValueError, RecursionError) as exc:
-            if on_chunk and parts:
+            if on_chunk:
                 raise
             return f"Não consegui falar com a IA local agora ({type(exc).__name__})."
 
-        return self._message_content(payload).strip() or "Sem resposta do modelo local."
+        return ProviderReply(self._message_content(payload).strip() or "Sem resposta do modelo local.",
+                             limited=isinstance(payload, dict) and payload.get("done_reason") == "length")
 
     @staticmethod
     def _message_content(payload: object) -> str:

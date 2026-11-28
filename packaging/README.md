@@ -37,6 +37,34 @@ No Windows, indique o caminho completo do compilador Inno Setup 6 se ele estiver
 
 O workflow usa o próprio repositório para preencher o canal. Em um build local, passe `/DRepository=OWNER/REPO` ao ISCC para configurar o repositório público escolhido. O instalador gerado sem esse parâmetro pode ser testado antes de criar o repositório.
 
-Para validar a atualização completa, instale primeiro um pacote com canal configurado. Publique uma release estável posterior, com tag no formato `vMAJOR.MINOR.PATCH`, e anexe `Luck-Setup-MAJOR.MINOR.PATCH-windows-x64.exe` como asset. O verificador espera o campo SHA-256 retornado pelo GitHub. Confirme que **Preferences → Updates** oferece a versão, que instala pelo assistente do Windows e que os dados anteriores continuam presentes. [API GitHub Releases](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).
+Para validar a atualização completa, instale primeiro um pacote com canal configurado. Publique uma release estável posterior, com tag no formato `vMAJOR.MINOR.PATCH`, e anexe `Luck-Setup-MAJOR.MINOR.PATCH-windows-x64.exe` como asset. O verificador espera o campo SHA-256 retornado pelo GitHub. Confirme que **Sobre → Atualizações do sistema** oferece a versão, que instala pelo assistente do Windows e que os dados anteriores continuam presentes. [API GitHub Releases](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).
+
+## Edição Windows com voz offline
+
+A edição com voz inclui o motor Whisper, sem salvar os modelos no instalador. Gere o pacote em um diretório separado. No PowerShell, use o mesmo ambiente que gera o pacote padrão.
+
+```powershell
+python -m pip install -r requirements-voice.txt
+$env:LUCK_BUNDLE_WHISPER = '1'
+python -m PyInstaller --noconfirm --workpath build/voice-work --distpath build/voice-bundle packaging/luck.spec
+$voiceBundle = (Resolve-Path build/voice-bundle/Luck).Path
+ISCC.exe /DVersion=1.1.0 /DVoiceBuild=1 "/DBundleDir=$voiceBundle" packaging/windows.iss
+Remove-Item Env:LUCK_BUNDLE_WHISPER
+```
+
+O resultado é `dist/Luck-Setup-1.1.0-windows-x64-voice.exe`. O instalador padrão e o de voz usam o mesmo perfil e a mesma instalação no Windows. Para manter o runtime de voz ao atualizar, instale a edição correspondente. A edição com voz é construída com o canal automático desativado quando `/DRepository` não é passado.
+
+Em **Preferences → Voice**, escolha Whisper e um modelo. **Download model** mostra o tamanho estimado e pede confirmação. O Luck usa uma revisão fixa da Systran e confere o SHA-256 do arquivo do modelo antes de disponibilizá-lo. A transcrição usa o modelo já preparado ou existente no cache local. Os modelos preparados no perfil podem ser removidos pelo painel.
+
+## Manifesto WinGet
+
+Gere o manifesto a partir do instalador padrão definitivo. O gerador usa o hash real, a URL da release e a identidade de desinstalação do Inno Setup.
+
+```powershell
+python packaging/winget_manifest.py dist/Luck-Setup-1.1.0-windows-x64.exe build/winget
+winget validate --manifest build/winget/manifests/i/INformigados/LuckAssistant/1.1.0
+```
+
+Para disponibilizar o pacote no catálogo, publique primeiro o executável com o nome usado no manifesto. Valide a URL e o hash e envie os manifestos à comunidade do WinGet. [Criação do manifesto](https://learn.microsoft.com/en-us/windows/package-manager/package/manifest) · [Envio e validação](https://learn.microsoft.com/en-us/windows/package-manager/package/winget-validation).
 
 [PyInstaller e execução empacotada](https://pyinstaller.org/en/stable/runtime-information.html) · [Inno Setup e instalação por usuário](https://jrsoftware.org/inno-setup/documentation/topic_setup_privilegesrequired.htm) · [Artefatos do GitHub Actions](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts)

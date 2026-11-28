@@ -1,2 +1,4 @@
 # Voz offline opcional. A instalação pode baixar dependências grandes.
 faster-whisper>=1.1,<2
+# faster-whisper 1.2.1 ainda chama av.open com metadata_errors.
+av>=11,<19

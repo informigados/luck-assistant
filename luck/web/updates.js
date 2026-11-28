@@ -1,10 +1,14 @@
 const checkUpdateButton = $("#checkUpdate");
 const installUpdateButton = $("#installUpdate");
 const updateStatusElement = $("#updateStatus");
+const updateCacheKey = "luck.updateResult";
+const updateAttemptKey = "luck.lastUpdateCheck";
 let updateStatusKey = "Verificando canal de atualização…";
 let updateStatusArgs = {};
 let availableUpdate = null;
 let updatesEnabled = false;
+let lastUpdateCheck = 0;
+let repository = null;
 
 function setUpdateStatus(key, args = {}) {
   updateStatusKey = key;
@@ -12,19 +16,22 @@ function setUpdateStatus(key, args = {}) {
   updateStatusElement.textContent = tr(key, args);
 }
 
-function renderUpdateAvailability(result, checked = false) {
-  updatesEnabled = result.enabled;
-  availableUpdate = result.version || null;
-  checkUpdateButton.disabled = !updatesEnabled;
+function renderUpdateDetails() {
+  $("#updateChannel").textContent = updatesEnabled ? tr("Estável (GitHub Releases)") : tr("Indisponível");
+  const date = $("#updateCheckedAt");
+  date.textContent = lastUpdateCheck ? new Intl.DateTimeFormat(locale, {
+    dateStyle: "short", timeStyle: "short",
+  }).format(lastUpdateCheck) : "—";
+}
+
+function showUpdateResult(result, checkedAt) {
+  availableUpdate = result.version;
+  lastUpdateCheck = checkedAt;
+  $("#latestUpdateVersion").textContent = result.latest_version;
   installUpdateButton.hidden = !availableUpdate;
-  if (!updatesEnabled) {
-    setUpdateStatus("Versão {current}. O canal GitHub ainda não está configurado nesta instalação.", { current: result.current_version });
-  } else if (availableUpdate) {
-    setUpdateStatus("A versão {version} está disponível.", { version: availableUpdate });
-  } else {
-    setUpdateStatus(checked ? "Versão {current}. Nenhuma atualização disponível." : "Versão {current} instalada.",
-      { current: result.current_version });
-  }
+  renderUpdateDetails();
+  if (availableUpdate) setUpdateStatus("A versão {version} está disponível.", { version: availableUpdate });
+  else setUpdateStatus("Nenhuma atualização disponível.");
 }
 
 function showUpdateError(error) {
@@ -35,10 +42,18 @@ checkUpdateButton.addEventListener("click", async () => {
   checkUpdateButton.disabled = true;
   installUpdateButton.hidden = true;
   setUpdateStatus("Buscando no GitHub…");
+  try { localStorage.setItem(updateAttemptKey, String(Date.now())); } catch {}
   try {
-    renderUpdateAvailability(await api("/api/update/check", { method: "POST", body: "{}" }), true);
+    const result = await api("/api/update/check", { method: "POST", body: "{}" });
+    if (result.repository !== repository || !result.latest_version) {
+      throw new Error(tr("O canal de atualização mudou. Reabra o Luck e tente novamente."));
+    }
+    const checkedAt = Date.now();
+    showUpdateResult(result, checkedAt);
+    try { localStorage.setItem(updateCacheKey, JSON.stringify({ result, checkedAt })); } catch {}
   } catch (error) {
     showUpdateError(error);
+  } finally {
     checkUpdateButton.disabled = !updatesEnabled;
   }
 });
@@ -60,12 +75,29 @@ installUpdateButton.addEventListener("click", async () => {
   }
 });
 
-document.addEventListener("luck-language-change", () => setUpdateStatus(updateStatusKey, updateStatusArgs));
+document.addEventListener("luck-language-change", () => {
+  renderUpdateDetails();
+  setUpdateStatus(updateStatusKey, updateStatusArgs);
+});
 api("/api/update/status").then((result) => {
-  renderUpdateAvailability(result);
-  const checkedAt = Number(readPreference("luck.lastUpdateCheck") || 0);
-  if (updatesEnabled && Date.now() - checkedAt > 86400000) {
-    try { localStorage.setItem("luck.lastUpdateCheck", String(Date.now())); } catch {}
-    checkUpdateButton.click();
+  repository = result.repository;
+  updatesEnabled = result.enabled;
+  $("#aboutVersion").textContent = result.current_version;
+  renderUpdateDetails();
+  if (!updatesEnabled) {
+    setUpdateStatus("O canal GitHub ainda não está configurado nesta instalação.");
+    return;
   }
+  checkUpdateButton.disabled = false;
+  setUpdateStatus("Aguardando a primeira verificação.");
+  let cached;
+  try { cached = JSON.parse(readPreference(updateCacheKey)); } catch {}
+  const now = Date.now();
+  if (cached?.result?.repository === repository && cached.result.current_version === result.current_version
+      && cached.result.latest_version && Number.isFinite(cached.checkedAt)
+      && cached.checkedAt > 0 && cached.checkedAt <= now) {
+    showUpdateResult(cached.result, cached.checkedAt);
+  }
+  const attemptedAt = Number(readPreference(updateAttemptKey) || 0);
+  if (!(now - attemptedAt >= 0 && now - attemptedAt < 86400000)) checkUpdateButton.click();
 }).catch(showUpdateError);

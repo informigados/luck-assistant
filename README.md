@@ -13,7 +13,7 @@ Luck is a personal desktop assistant for chat, voice, web searches with sources,
 
 1. Download and run [`Luck-Setup-1.0.0-windows-x64.exe`](https://github.com/informigados/luck-assistant/releases/download/v1.0.0/Luck-Setup-1.0.0-windows-x64.exe).
 2. Start **Luck Assistant** from the desktop or Start menu. The installer also registers the app in **Settings → Apps → Installed apps** and **Control Panel → Programs and Features**. The desktop window has standard minimize, maximize, and close buttons. To keep Luck on the taskbar, open it and choose **Pin to taskbar** on its icon.
-3. Open **Preferences → Updates** to check for a new release. A Windows build from GitHub Actions uses that repository's public Releases. For a local build, the update channel is set when compiling the installer.
+3. Open **About → System updates** to see the installed version and check for a new release. A Windows build from GitHub Actions uses that repository's public Releases. For a local build, the update channel is set when compiling the installer.
 
 The Windows installer includes Python and opens a desktop window using Microsoft Edge WebView2. When the runtime is unavailable, Luck opens the default browser. For browser-specific microphone support, run `Luck.exe --browser` from the installation directory. The desktop window and the browser use separate storage for language and saved conversations.
 

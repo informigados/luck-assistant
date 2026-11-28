@@ -21,8 +21,12 @@ from urllib.parse import parse_qs, unquote, urlparse
 from . import updater
 from .assistant import LuckAssistant
 from .config import DATA_DIR, DEFAULT_LOCALE, INSTANCE_ID, validate_config
+from .file_search import search_files
 from .ollama_client import OllamaClient
-from .voice import install_voice_files, speak, stop_speaking, transcribe, voice_capabilities
+from .reminders import list_reminders, notification_preference, set_notification_preference, update_reminders
+from .search import search_web
+from .voice import (install_voice_files, speak, stop_speaking, transcribe, update_whisper_model,
+                    voice_capabilities, whisper_models_status)
 
 
 HOST = "127.0.0.1"
@@ -130,6 +134,9 @@ class LuckHandler(BaseHTTPRequestHandler):
             "/api/conversation/resume",
             "/api/conversation/cancel",
             "/api/ai/local/models",
+            "/api/search/web",
+            "/api/search/files",
+            "/api/reminders",
             "/api/update/check",
             "/api/update/install",
             "/api/shutdown",
@@ -137,6 +144,7 @@ class LuckHandler(BaseHTTPRequestHandler):
             "/api/voice/stop",
             "/api/voice/transcribe",
             "/api/voice/import",
+            "/api/voice/models",
         }
         if path not in allowed_paths:
             self._send_error(HTTPStatus.NOT_FOUND, "Rota não encontrada.")
@@ -172,6 +180,38 @@ class LuckHandler(BaseHTTPRequestHandler):
 
             payload = self._read_json()
             if payload is None:
+                return
+            if path == "/api/voice/models":
+                action = payload.get("action", "status")
+                self._send_json(whisper_models_status() if action == "status"
+                                else update_whisper_model(payload.get("model"), action))
+                return
+            if path == "/api/reminders":
+                action = payload.get("action")
+                if action == "notifications":
+                    set_notification_preference(payload.get("enabled"))
+                self._send_json({"reminders": list_reminders() if action in ("list", "notifications")
+                                 else update_reminders(payload), "notifications": notification_preference()})
+                return
+            if path in {"/api/search/web", "/api/search/files"}:
+                query_text = payload.get("query")
+                if not isinstance(query_text, str) or not 1 <= len(query_text.strip()) <= 500:
+                    raise ValueError("Enter a search term up to 500 characters.")
+                if path == "/api/search/web":
+                    provider = payload.get("provider", "auto")
+                    period = payload.get("period")
+                    language = payload.get("locale", DEFAULT_LOCALE)
+                    if (not isinstance(provider, str) or (period is not None and not isinstance(period, str))
+                            or not isinstance(language, str) or language not in SUPPORTED_LOCALES):
+                        raise ValueError("Invalid search settings.")
+                    self._send_json(search_web(query_text.strip(), locale=language, period=period, provider=provider))
+                else:
+                    options = {key: payload.get(key, default) for key, default in
+                               (("folder", ""), ("extension", ""), ("mode", "name"))}
+                    if any(not isinstance(value, str) or len(value) > 500 for value in options.values()):
+                        raise ValueError("Invalid file search filters.")
+                    config = self.server.assistant.config_snapshot()
+                    self._send_json(search_files(Path(config.search_root), query_text, limit=config.max_search_results, **options))
                 return
             if path == "/api/update/check":
                 self._send_json(updater.check())
@@ -219,6 +259,12 @@ class LuckHandler(BaseHTTPRequestHandler):
                     raise ValueError("Idioma não reconhecido.")
 
             if path == "/api/message/stream":
+                request_id = payload.get("request_id")
+                retry = payload.get("retry", False)
+                if (type(retry) is not bool or (retry and not request_id)
+                        or (request_id is not None and (not isinstance(request_id, str)
+                            or not re.fullmatch(r"[a-f0-9-]{36}", request_id)))):
+                    raise ValueError("Invalid request identifier.")
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
@@ -232,6 +278,7 @@ class LuckHandler(BaseHTTPRequestHandler):
                 try:
                     result = asyncio.run(self.server.assistant.handle_message(
                         message, on_chunk=lambda chunk: emit({"chunk": chunk}), locale=locale, session_id=session_id,
+                        request_id=request_id, retry=retry,
                     ))
                     emit({"result": result})
                     if result.get("shutdown"):

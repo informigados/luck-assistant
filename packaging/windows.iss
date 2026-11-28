@@ -1,8 +1,16 @@
 #ifndef Version
-  #define Version "1.0.0"
+  #define Version "1.1.0"
 #endif
 #ifndef Repository
   #define Repository ""
+#endif
+#ifndef BundleDir
+  #define BundleDir "..\dist\Luck"
+#endif
+#ifdef VoiceBuild
+  #define BuildSuffix "-voice"
+#else
+  #define BuildSuffix ""
 #endif
 #define AppName "Luck Assistant"
 
@@ -10,6 +18,7 @@
 AppId={{4C01C03E-3472-4C62-AF63-3F3DFCD72591}
 AppName={#AppName}
 AppVersion={#Version}
+AppPublisher=INformigados
 VersionInfoVersion={#Version}
 VersionInfoProductName={#AppName}
 DefaultDirName={localappdata}\Programs\{#AppName}
@@ -27,7 +36,7 @@ RestartApplications=no
 ShowLanguageDialog=yes
 LanguageDetectionMethod=none
 OutputDir=..\dist
-OutputBaseFilename=Luck-Setup-{#Version}-windows-x64
+OutputBaseFilename=Luck-Setup-{#Version}-windows-x64{#BuildSuffix}
 Compression=lzma2
 SolidCompression=yes
 
@@ -45,7 +54,7 @@ ptbr.CloseLuck=Feche o {#AppName} antes de continuar.
 es.CloseLuck=Cierra {#AppName} antes de continuar.
 
 [Files]
-Source: "..\dist\Luck\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [InstallDelete]
@@ -55,6 +64,7 @@ Type: dirifempty; Name: "{userprograms}\Luck Assistente"; Check: IsLegacyUpgrade
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\LuckDesktop.exe"; WorkingDir: "{app}"; AppUserModelID: "Luck.Assistente.Desktop"
+Name: "{group}\{#AppName} (tray)"; Filename: "{app}\LuckDesktop.exe"; Parameters: "--tray"; WorkingDir: "{app}"; AppUserModelID: "Luck.Assistente.Desktop"
 Name: "{userdesktop}\{#AppName}"; Filename: "{app}\LuckDesktop.exe"; WorkingDir: "{app}"; AppUserModelID: "Luck.Assistente.Desktop"
 
 [INI]

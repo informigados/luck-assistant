@@ -4,6 +4,15 @@ from __future__ import annotations
 import re
 
 
+class ProviderReply(str):
+    """A provider reply with its explicit output-limit flag."""
+
+    def __new__(cls, text: str, *, limited: bool = False):
+        reply = super().__new__(cls, text)
+        reply.limited = limited
+        return reply
+
+
 _EXPLICIT_LENGTHS = {
     "short": r"\b(?:briefly|keep it short|short answer|responda brevemente|resposta curta|sé breve|respuesta breve|en una frase|in one sentence|em uma frase)\b",
     "medium": r"\b(?:medium.length answer|resposta m[eé]dia|respuesta (?:media|de longitud media))\b",

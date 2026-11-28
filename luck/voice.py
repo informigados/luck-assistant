@@ -10,6 +10,7 @@ import wave
 from pathlib import Path
 
 from .config import DATA_DIR, LuckConfig
+from .whisper_models import managed_model, model_status, prepare_model, remove_model
 
 if sys.platform == "win32":
     import winsound
@@ -57,6 +58,29 @@ def voice_capabilities() -> dict[str, object]:
     }
 
 
+def whisper_models_status():
+    return {"available": _whisper_available(), "models": model_status()}
+
+
+def update_whisper_model(model, action):
+    if not _whisper_available():
+        raise ValueError("Install the offline voice runtime before preparing a model.")
+    if action == "prepare":
+        prepare_model(model)
+    elif action == "remove":
+        if not _whisper_lock.acquire(blocking=False):
+            raise ValueError("Wait for the current transcription to finish.")
+        try:
+            if isinstance(model, str):
+                _whisper_models.pop(model, None)
+            remove_model(model)
+        finally:
+            _whisper_lock.release()
+    else:
+        raise ValueError("Unknown Whisper model action.")
+    return whisper_models_status()
+
+
 def speak(config: LuckConfig, text: str) -> None:
     clean_text = " ".join(text.split()).strip()[:MAX_SPEAK_TEXT]
     if not clean_text:
@@ -96,7 +120,14 @@ def transcribe(config: LuckConfig, audio: bytes, suffix: str = ".webm", *, local
             model = _whisper_models.get(config.stt_model)
             if model is None:
                 _whisper_models.clear()
-                model = WhisperModel(config.stt_model, device="cpu", compute_type="int8")
+                local = managed_model(config.stt_model)
+                if local is None:
+                    from faster_whisper.utils import download_model
+                    try:
+                        local = download_model(config.stt_model, local_files_only=True, use_auth_token=False)
+                    except (OSError, ValueError) as exc:
+                        raise ValueError("Prepare this Whisper model in Preferences before recording.") from exc
+                model = WhisperModel(str(local), device="cpu", compute_type="int8", local_files_only=True)
                 _whisper_models[config.stt_model] = model
             segments, _ = model.transcribe(
                 temporary_path,

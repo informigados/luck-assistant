@@ -165,6 +165,7 @@ def main() -> int:
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--browser", action="store_true", help="Open the default web browser")
     parser.add_argument("--desktop", action="store_true", help="Open the Windows desktop window")
+    parser.add_argument("--tray", action="store_true", help="Start in the Windows notification area")
     parser.add_argument("--diagnostico", action="store_true")
     parser.add_argument("--parar", action="store_true")
     parser.add_argument("--server", action="store_true", help=argparse.SUPPRESS)
@@ -195,10 +196,10 @@ def main() -> int:
     print(f"Luck ativo: {URL}")
     if args.no_browser:
         return 0
-    if os.name == "nt" and not args.browser and (args.desktop or getattr(sys, "frozen", False)):
+    if os.name == "nt" and not args.browser and (args.desktop or args.tray or getattr(sys, "frozen", False)):
         try:
             from .desktop import open_desktop
-            open_desktop(URL, health)
+            open_desktop(URL, health, background=args.tray)
             return 0
         except Exception:
             import traceback

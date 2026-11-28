@@ -31,9 +31,17 @@ const clearChat = $("#clearChat");
 const cancelReply = $("#cancelReply");
 const historyStatus = $("#historyStatus");
 const historyKey = "luck.chatHistory";
-const historyLimit = 200;
+const chatPicker = $("#savedChats");
 
 let chat = [];
+let savedChats = [];
+let activeChatId = "";
+let activeChatRevision = 0;
+let chatTitle = "";
+let libraryBusy = true;
+let writes = Promise.resolve();
+let pendingReply = null;
+let contextMessages = null;
 let historyStatusKey = "";
 let chatSessionId = crypto.randomUUID();
 let canResumeChat = false;
@@ -88,7 +96,7 @@ function addMessage(role, text, extraClass = "", sources = []) {
     for (const source of sources) {
       const link = document.createElement("a");
       link.href = source.url;
-      link.textContent = source.title || source.url;
+      link.textContent = (source.title || source.url) + (source.provider ? ` · ${source.provider}` : "");
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       links.append(link);
@@ -102,9 +110,16 @@ function addMessage(role, text, extraClass = "", sources = []) {
 }
 
 function safeSources(sources) {
-  return Array.isArray(sources) ? sources.filter((source) =>
-    typeof source?.url === "string" && /^https?:\/\//i.test(source.url)
-  ).map(({ url, title }) => ({ url, title: typeof title === "string" ? title : "" })) : [];
+  if (!Array.isArray(sources)) return [];
+  return sources.slice(0, 12).flatMap((source) => {
+    if (typeof source?.url !== "string" || source.url.length > 1500) return [];
+    try {
+      const url = new URL(source.url);
+      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return [];
+      return [{ url: url.href, title: typeof source.title === "string" ? source.title.slice(0, 250) : "",
+        provider: typeof source.provider === "string" ? source.provider.slice(0, 60) : "" }];
+    } catch { return []; }
+  });
 }
 
 function addNotice(key, params = {}, extraClass = "") {
@@ -120,22 +135,46 @@ function setHistoryStatus(key) {
 }
 
 function updateChatActions() {
+  const locked = libraryBusy || composerBusy || voiceRequestInFlight || startingListening || voiceSessionActive || speaking;
   exportChat.disabled = chat.length === 0;
-  clearChat.disabled = composerBusy || voiceRequestInFlight || !conversation.childElementCount;
+  clearChat.disabled = locked || !conversation.childElementCount;
   resumeChat.hidden = !canResumeChat || aiMode.value === "off";
-  resumeChat.disabled = composerBusy || voiceRequestInFlight;
+  resumeChat.disabled = locked;
   cancelReply.hidden = !replyController;
+  $("#retryReply").hidden = !pendingReply;
+  $("#retryReply").disabled = locked;
+  $("#newChat").disabled = locked;
+  chatPicker.disabled = locked || !savedChats.length;
+  rememberChat.disabled = locked;
+  $("#renameChat").disabled = locked || !activeChatId;
+  $("#deleteChat").disabled = locked || !activeChatId;
+  $("#backupChats").disabled = locked || !savedChats.length;
+  $("#importChats").disabled = locked;
+  $("#chatRetention").disabled = locked;
+  $("#contextUsage").hidden = contextMessages === null;
+  $("#contextUsage").textContent = tr("Contexto usado nesta sessão: {count}/12 mensagens.", { count: contextMessages ?? 0 });
+}
+
+function refreshChatPicker() {
+  const first = new Option(tr("Conversa atual"), "", false, !activeChatId);
+  chatPicker.replaceChildren(first, ...savedChats.map((item) => new Option(item.title, item.id)));
+  chatPicker.value = activeChatId;
+  updateChatActions();
 }
 
 function saveChat() {
-  try {
-    if (rememberChat.checked) localStorage.setItem(historyKey, JSON.stringify(chat.slice(-historyLimit)));
-    else localStorage.removeItem(historyKey);
-    return true;
-  } catch {
-    setHistoryStatus("O navegador não conseguiu acessar o histórico local.");
-    return false;
-  }
+  if (!rememberChat.checked || !activeChatId) return writes;
+  const record = {
+    id: activeChatId, title: chatTitle, updatedAt: new Date().toISOString(),
+    messages: boundedMessages(chat.map(message => ({ ...message, text: message.text.slice(0, 20_000) }))),
+  };
+  writes = writes.catch(() => {}).then(() => conversationLibrary.save(record, activeChatRevision)).then(async () => {
+    activeChatRevision = record.revision;
+    savedChats = await conversationLibrary.list();
+    refreshChatPicker();
+  });
+  writes.catch(() => setHistoryStatus("O navegador não conseguiu acessar o histórico local."));
+  return writes;
 }
 
 function addChatMessage(role, text, extraClass = "", sources = []) {
@@ -146,26 +185,139 @@ function addChatMessage(role, text, extraClass = "", sources = []) {
   updateChatActions();
 }
 
-function restoreChat() {
+function displayChat(record) {
+  activeChatId = record?.id || "";
+  activeChatRevision = record ? record.revision || 1 : 0;
+  chatTitle = record?.title || "";
+  rememberChat.checked = Boolean(record);
+  chat = record?.messages.slice() || [];
+  canResumeChat = Boolean(chat.length);
+  pendingReply = null;
+  contextMessages = null;
+  chatSessionId = crypto.randomUUID();
+  conversation.replaceChildren();
+  for (const message of chat) addMessage(message.role, message.text, "", safeSources(message.sources));
+  refreshChatPicker();
+}
+
+async function pruneChats(days) {
+  if (!days) return;
+  const olderThan = new Date(Date.now() - days * 86400000).toISOString();
+  await conversationLibrary.prune(olderThan);
+}
+
+async function restoreChat() {
   try {
     const stored = localStorage.getItem(historyKey);
-    if (stored === null) return;
-    const messages = JSON.parse(stored);
-    if (!Array.isArray(messages)) throw new TypeError("Invalid history");
-    rememberChat.checked = true;
-    chat = messages.slice(-historyLimit).filter((message) =>
-      ["user", "assistant"].includes(message?.role) && typeof message.text === "string"
-    ).map(({ role, text, time, sources }) => ({ role, text, time, sources: safeSources(sources) }));
-    canResumeChat = chat.length > 0;
-    for (const message of chat) addMessage(message.role, message.text, "", message.sources);
+    const retention = Number(readPreference("luck.chatRetention") || 0);
+    if ([0, 30, 90].includes(retention)) {
+      $("#chatRetention").value = String(retention);
+      await pruneChats(retention);
+    }
+    if (stored) {
+      const messages = JSON.parse(stored);
+      if (!Array.isArray(messages)) throw new TypeError("Invalid history");
+      const migrated = importConversations({ version: 1, messages }, tr("Conversa importada"))[0];
+      await conversationLibrary.save(migrated);
+      localStorage.removeItem(historyKey);
+    }
+    savedChats = await conversationLibrary.list();
+    displayChat(savedChats[0]);
   } catch {
     setHistoryStatus("O navegador não conseguiu acessar o histórico local.");
+  } finally {
+    libraryBusy = false;
+    setComposerBusy(composerBusy);
   }
 }
 
-rememberChat.addEventListener("change", () => {
-  setHistoryStatus("");
-  if (!saveChat()) rememberChat.checked = !rememberChat.checked;
+async function libraryAction(operation) {
+  libraryBusy = true;
+  setComposerBusy(composerBusy);
+  try {
+    await writes.catch(() => {});
+    await operation();
+    savedChats = await conversationLibrary.list();
+  } catch (error) {
+    addNotice("Erro: {error}", { error: error.message }, "waiting");
+  } finally {
+    libraryBusy = false;
+    refreshChatPicker();
+    setComposerBusy(composerBusy);
+  }
+}
+
+rememberChat.addEventListener("change", async () => {
+  const checked = rememberChat.checked;
+  await libraryAction(async () => {
+    if (checked) {
+      if (savedChats.length >= maxStoredChats) {
+        rememberChat.checked = false;
+        throw new Error(tr("Limite de conversas salvas atingido."));
+      }
+      activeChatId = crypto.randomUUID();
+      activeChatRevision = 0;
+      chatTitle = chat.find(message => message.role === "user")?.text.trim().slice(0, 80) || tr("Nova conversa");
+      try { await saveChat(); } catch (error) {
+        activeChatId = "";
+        rememberChat.checked = false;
+        throw error;
+      }
+    } else if (activeChatId) {
+      if (!window.confirm(tr("Remover a cópia salva desta conversa?"))) {
+        rememberChat.checked = true;
+        return;
+      }
+      try { await conversationLibrary.remove(activeChatId); } catch (error) {
+        rememberChat.checked = true;
+        throw error;
+      }
+      activeChatId = "";
+    }
+  });
+});
+
+function mayLeaveChat() {
+  return activeChatId || !chat.length || window.confirm(tr("Sair desta conversa sem salvar?"));
+}
+
+chatPicker.addEventListener("change", () => {
+  const picked = chatPicker.value;
+  if (!mayLeaveChat()) { refreshChatPicker(); return; }
+  libraryAction(() => displayChat(savedChats.find(item => item.id === picked)));
+});
+$("#newChat").addEventListener("click", () => {
+  if (mayLeaveChat()) libraryAction(() => displayChat());
+});
+$("#renameChat").addEventListener("click", () => {
+  const title = window.prompt(tr("Nome da conversa"), chatTitle)?.trim().slice(0, 100);
+  if (!title) return;
+  libraryAction(async () => {
+    const old = chatTitle;
+    chatTitle = title;
+    try { await saveChat(); } catch (error) { chatTitle = old; throw error; }
+  });
+});
+$("#deleteChat").addEventListener("click", () => {
+  if (!window.confirm(tr("Excluir esta conversa salva?"))) return;
+  libraryAction(async () => {
+    await conversationLibrary.remove(activeChatId);
+    displayChat();
+  });
+});
+$("#chatRetention").addEventListener("change", (event) => {
+  const days = Number(event.target.value);
+  const old = readPreference("luck.chatRetention") || "0";
+  if (days && !window.confirm(tr("Aplicar a retenção e excluir conversas antigas?"))) {
+    event.target.value = old;
+    return;
+  }
+  libraryAction(async () => {
+    await pruneChats(days);
+    localStorage.setItem("luck.chatRetention", String(days));
+    savedChats = await conversationLibrary.list();
+    if (activeChatId && !savedChats.some(item => item.id === activeChatId)) displayChat();
+  });
 });
 
 clearChat.addEventListener("click", async () => {
@@ -174,8 +326,12 @@ clearChat.addEventListener("click", async () => {
   canResumeChat = false;
   chat = [];
   conversation.replaceChildren();
-  const saved = saveChat();
+  pendingReply = null;
+  let saved = false;
+  contextMessages = null;
   try {
+    await saveChat();
+    saved = true;
     await api("/api/conversation/reset", {
       method: "POST",
       body: JSON.stringify({ session_id: chatSessionId }),
@@ -201,6 +357,7 @@ resumeChat.addEventListener("click", async () => {
       method: "POST", body: JSON.stringify({ session_id: chatSessionId, messages }),
     });
     canResumeChat = false;
+    contextMessages = messages.length;
     setHistoryStatus("A conversa foi retomada. A IA usará as mensagens recentes nas próximas respostas.");
   } catch (error) {
     addNotice("Erro: {error}", { error: error.message }, "waiting");
@@ -219,14 +376,35 @@ cancelReply.addEventListener("click", () => {
   if (voiceSessionActive || voiceRequestInFlight || speaking) stopVoiceSession();
 });
 
-exportChat.addEventListener("click", () => {
-  const content = JSON.stringify({ version: 1, messages: chat }, null, 2);
+function exportConversations(records) {
+  const content = JSON.stringify({ version: 2, conversations: records }, null, 2);
   const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = `luck-${new Date().toISOString().slice(0, 10)}.json`;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+exportChat.addEventListener("click", () => exportConversations([{
+  title: chatTitle || tr("Conversa atual"), messages: boundedMessages(chat.map(
+    message => ({ ...message, text: message.text.slice(0, 20_000) }),
+  )),
+}]));
+$("#backupChats").addEventListener("click", () => libraryAction(async () => exportConversations(await conversationLibrary.list())));
+$("#importChats").addEventListener("click", () => $("#conversationFile").click());
+$("#conversationFile").addEventListener("change", (event) => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  libraryAction(async () => {
+    if (file.size > maxBackupBytes) throw new Error(tr("Backup grande demais."));
+    const records = importConversations(JSON.parse(await file.text()), tr("Conversa importada"));
+    if (savedChats.length + records.length > maxStoredChats) throw new Error(tr("Limite de conversas salvas atingido."));
+    await conversationLibrary.addAll(records);
+    if (!chat.length) displayChat(records[0]);
+    setHistoryStatus("Conversas importadas.");
+  });
 });
 
 async function api(path, options = {}) {
@@ -326,10 +504,10 @@ async function loadStatus(forceConfig = false) {
   return status;
 }
 
-async function streamMessage(text, onChunk, signal) {
+async function streamMessage(text, onChunk, signal, requestId, retry) {
   const response = await fetch("/api/message/stream", {
     method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "LuckFrontend" },
-    body: JSON.stringify({ text, locale, session_id: chatSessionId }),
+    body: JSON.stringify({ text, locale, session_id: chatSessionId, request_id: requestId, retry }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(150000)]),
   });
   if (!response.ok) throw new Error(tr("Falha HTTP {status}", { status: response.status }));
@@ -357,11 +535,13 @@ async function streamMessage(text, onChunk, signal) {
   return result;
 }
 
-async function sendMessage(text, onChunk = () => {}) {
+async function sendMessage(text, onChunk = () => {}, retryId = null) {
   canResumeChat = false;
+  pendingReply = null;
+  const requestId = retryId || crypto.randomUUID();
   const controller = new AbortController();
   replyController = controller;
-  addChatMessage("user", text);
+  if (!retryId) addChatMessage("user", text);
   const loadingMessage = addMessage("assistant", tr("Processando…"), "waiting loading");
   loadingMessage.setAttribute("aria-live", "off");
   loadingMessage.setAttribute("aria-hidden", "true");
@@ -375,15 +555,24 @@ async function sendMessage(text, onChunk = () => {}) {
       loadingMessage.classList.remove("loading", "waiting");
       if (follow) conversation.scrollTop = conversation.scrollHeight;
       onChunk(chunk);
-    }, controller.signal);
+    }, controller.signal, requestId, Boolean(retryId));
     replyController = null;
     updateChatActions();
     loadingMessage.remove();
+    if (result.retryable || result.action === "busy" || result.action === "canceled") {
+      pendingReply = { text, id: requestId };
+      if (result.response) addNotice("Erro: {error}", { error: result.response }, "waiting");
+      else addNotice("Resposta cancelada.");
+      return null;
+    }
     addChatMessage("assistant", result.response, result.activated ? "" : "waiting", result.sources);
-    await loadStatus();
+    if (Number.isInteger(result.context_messages)) contextMessages = result.context_messages;
+    if (result.reply_limited) addNotice("A resposta atingiu o limite de geração.");
+    loadStatus().catch(() => {});
     return result;
   } catch (error) {
     loadingMessage.remove();
+    pendingReply = { text, id: requestId };
     if (controller.signal.aborted) addNotice("Resposta cancelada.");
     else addNotice("Erro: {error}", { error: error.message }, "waiting");
     return null;
@@ -395,10 +584,14 @@ async function sendMessage(text, onChunk = () => {}) {
   }
 }
 
+$("#retryReply").addEventListener("click", () => {
+  if (pendingReply) sendMessage(pendingReply.text, undefined, pendingReply.id);
+});
+
 function setComposerBusy(isBusy) {
   composerBusy = isBusy;
   $("#requestStatus").textContent = isBusy ? tr("Processando…") : "";
-  const busy = isBusy || voiceRequestInFlight || speaking;
+  const busy = libraryBusy || isBusy || voiceRequestInFlight || speaking;
   messageInput.readOnly = busy;
   messageForm.querySelector('button[type="submit"]').disabled = busy;
   document.querySelectorAll("[data-command-key]").forEach((button) => { button.disabled = busy; });
@@ -762,6 +955,8 @@ function updateConditionalFields() {
   $("#replyLengthField").hidden = aiMode.value === "off";
   $("#replyLengthHint").hidden = aiMode.value === "off";
   sttModelField.hidden = sttProvider.value !== "whisper";
+  $("#whisperTools").hidden = sttProvider.value !== "whisper";
+  document.dispatchEvent(new Event("luck-whisper-settings-change"));
   currentSttProvider = sttProvider.value;
   currentTtsProvider = ttsProvider.value;
   renderVoiceOptions(ttsVoice.value);
@@ -872,7 +1067,9 @@ document.querySelectorAll(".panel-tab").forEach((button) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     const tabs = [...document.querySelectorAll(".panel-tab")];
-    const target = event.key === "Home" ? tabs[0] : event.key === "End" ? tabs.at(-1) : tabs.find((tab) => tab !== button);
+    const step = event.key === "ArrowLeft" ? -1 : 1;
+    const next = (tabs.indexOf(button) + step + tabs.length) % tabs.length;
+    const target = event.key === "Home" ? tabs[0] : event.key === "End" ? tabs.at(-1) : tabs[next];
     target.click();
     target.focus();
   });
@@ -997,9 +1194,8 @@ continuousVoice.addEventListener("change", () => {
 
 window.speechSynthesis?.addEventListener?.("voiceschanged", () => renderVoiceOptions(ttsVoice.value));
 setupBrowserRecognition();
-restoreChat();
 updateConditionalFields();
-Promise.all([loadStatus(true), loadVoiceCapabilities()]).then(([status]) => {
+Promise.all([loadStatus(true), loadVoiceCapabilities(), restoreChat()]).then(([status]) => {
   if (!status) {
     addNotice("Não consegui conectar ao Luck. Abra o Luck.bat para iniciar o servidor.", {}, "waiting");
   } else if (!conversation.childElementCount) {
@@ -1013,6 +1209,7 @@ function startStatusPolling() {
   if (!statusTimer) statusTimer = window.setInterval(() => loadStatus(), 15000);
 }
 document.addEventListener("luck-language-change", () => {
+  refreshChatPicker();
   setHistoryStatus(historyStatusKey);
   $("#requestStatus").textContent = composerBusy ? tr("Processando…") : "";
   const previousVoiceUi = voiceUi;
