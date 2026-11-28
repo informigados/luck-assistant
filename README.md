@@ -9,6 +9,8 @@ Luck is a personal desktop assistant for chat, voice, web searches with sources,
 [![Windows x64](https://img.shields.io/badge/Installer-Windows%20x64-0078D4)](#-install-on-windows)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 
+![Luck Assistant in English showing a saved conversation, quick commands, and web search results](.github/images/luck-assistant-en.png)
+
 ## 🖥️ Install on Windows
 
 1. Download the Windows x64 installer (`Luck-Setup-<version>-windows-x64.exe`) from the [latest release](https://github.com/informigados/luck-assistant/releases/latest). Compare its SHA-256 hash with the checksum file listed on the release page before running it.
