@@ -1,0 +1,54 @@
+name: Auditar dependências do Windows
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 10 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  auditar:
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [standard, voice]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - name: Resolver dependências do pacote
+        shell: pwsh
+        env:
+          EDITION: ${{ matrix.edition }}
+        run: |
+          python -m venv .venv-audit-target
+          $target = '.venv-audit-target/Scripts/python.exe'
+          $requirements = @('-r', 'packaging/build-requirements.txt', '-r', 'requirements.txt')
+          if ($env:EDITION -eq 'voice') { $requirements += @('-r', 'requirements-voice.txt') }
+          & $target -m pip install @requirements
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $target -m pip check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $target -m pip inspect --local | Set-Content -Encoding utf8 dependency-metadata.json
+          exit $LASTEXITCODE
+      - name: Consultar avisos e gerar SBOM CycloneDX
+        shell: pwsh
+        run: |
+          python -m pip install pip-audit==2.10.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip_audit --path .venv-audit-target/Lib/site-packages --format cyclonedx-json --output dependency-audit.json
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: windows-${{ matrix.edition }}-dependency-reports
+          path: |
+            dependency-metadata.json
+            dependency-audit.json
+          if-no-files-found: error

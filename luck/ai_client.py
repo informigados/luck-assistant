@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -16,6 +17,13 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _open_provider(request, timeout):
+    handlers = [_NoRedirect()]
+    if request.type == "http":
+        handlers.append(urllib.request.ProxyHandler({}))
+    return urllib.request.build_opener(*handlers).open(request, timeout=timeout)
+
+
 class OnlineAIClient:
     def __init__(self, base_url: str, model: str, key_env: str, *, locale: str = "pt-BR", response_style: str = "adaptive") -> None:
         self.base_url = base_url.rstrip("/")
@@ -26,6 +34,37 @@ class OnlineAIClient:
 
     async def chat(self, message: str, history: list[dict[str, str]], on_chunk: Callable[[str], None] | None = None) -> str:
         return await asyncio.to_thread(self._chat_sync, message, history, on_chunk)
+
+    def check_connection(self) -> str:
+        """Check model discovery without sending a prompt or returning provider data."""
+        key = os.environ.get(self.key_env, "").strip()
+        if not key:
+            return "missing_key"
+        request = urllib.request.Request(f"{self.base_url}/models", headers={
+            "Authorization": f"Bearer {key}", "Accept": "application/json",
+        })
+        deadline = time.monotonic() + 12
+        try:
+            with _open_provider(request, timeout=6) as response:
+                raw = bytearray()
+                while block := response.read1(65536):
+                    raw.extend(block)
+                    if len(raw) > 1024 * 1024 or time.monotonic() >= deadline:
+                        return "unavailable"
+                payload = json.loads(raw)
+        except urllib.error.HTTPError as error:
+            error.close()
+            if error.code in {401, 403}:
+                return "rejected"
+            if error.code in {404, 405, 501}:
+                return "unsupported"
+            return "unavailable"
+        except (OSError, ValueError, RecursionError):
+            return "unavailable"
+        models = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(models, list):
+            return "unsupported"
+        return "ready" if any(isinstance(item, dict) and item.get("id") == self.model for item in models) else "model_missing"
 
     def _chat_sync(self, message: str, history: list[dict[str, str]], on_chunk=None) -> str:
         api_key = os.environ.get(self.key_env, "").strip()
@@ -52,10 +91,7 @@ class OnlineAIClient:
             method="POST",
         )
         try:
-            handlers = [_NoRedirect()]
-            if request.type == "http":
-                handlers.append(urllib.request.ProxyHandler({}))
-            with urllib.request.build_opener(*handlers).open(request, timeout=90) as response:
+            with _open_provider(request, timeout=90) as response:
                 if on_chunk and response.headers.get_content_type() == "text/event-stream":
                     return _read_stream(response, on_chunk)
                 raw = response.read(MAX_OLLAMA_RESPONSE + 1)

@@ -14,16 +14,16 @@ python -m PyInstaller --noconfirm packaging/luck.spec
 
 | Sistema do build | Etapa depois do PyInstaller | Pacote |
 |---|---|---|
-| Windows x64 | `ISCC.exe /DVersion=1.0.0 packaging/windows.iss` | `dist/Luck-Setup-1.0.0-windows-x64.exe` |
-| Ubuntu 22.04 x64 | `bash packaging/linux-deb.sh 1.0.0` | `dist/Luck-1.0.0-linux-amd64.deb` |
-| macOS Intel ou Apple Silicon | A receita do workflow copia `Luck.app` e cria o DMG com `hdiutil`. | `dist/Luck-1.0.0-macos-<arquitetura>.dmg` |
+| Windows x64 | `ISCC.exe packaging/windows.iss` | `dist/Luck-Setup-<versão>-windows-x64.exe` |
+| Ubuntu 22.04 x64 | `bash packaging/linux-deb.sh 1.2.0` | `dist/Luck-1.2.0-linux-amd64.deb` |
+| macOS Intel ou Apple Silicon | A receita do workflow copia `Luck.app` e cria o DMG com `hdiutil`. | `dist/Luck-<versão>-macos-<arquitetura>.dmg` |
 
 No Windows, indique o caminho completo do compilador Inno Setup 6 se ele estiver fora do PATH. Execute `dist/Luck/LuckDesktop.exe` para testar a janela e use `Luck.exe` para os comandos de terminal. Para fixar a janela, use a ação **Fixar na barra de tarefas** do Windows. Confira os termos da edição do Inno Setup usada no build antes de uso comercial. [Histórico oficial do Inno Setup 6](https://jrsoftware.org/files/is6-whatsnew.htm) · [Fixação na barra de tarefas do Windows](https://learn.microsoft.com/en-us/windows/apps/develop/windows-integration/pin-to-taskbar).
 
 ## Verificar
 
 - **Windows.** Em uma conta de teste, instale o pacote e verifique a lista de aplicativos, os atalhos e os controles da janela. Confira a versão com `Luck.exe --version` na pasta instalada. Ao desinstalar, confira que as preferências do perfil foram preservadas.
-- **Linux.** Instale com `sudo apt install ./Luck-1.0.0-linux-amd64.deb` em uma máquina compatível e valide a abertura pelo menu. Encerre o aplicativo antes de atualizar ou remover o pacote.
+- **Linux.** Instale o `.deb` gerado com `sudo apt install ./Luck-1.2.0-linux-amd64.deb` em uma máquina compatível e valide a abertura pelo menu. Encerre o aplicativo antes de atualizar ou remover o pacote.
 - **macOS.** Monte o DMG, arraste o app para Aplicativos e valide a abertura pelo Finder. Para distribuição fora da App Store, siga o fluxo de Developer ID e notarização. [Documentação da Apple](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
 - **Python.** Instale a wheel em um ambiente virtual e execute `luck --version`.
 
@@ -48,11 +48,11 @@ python -m pip install -r requirements-voice.txt
 $env:LUCK_BUNDLE_WHISPER = '1'
 python -m PyInstaller --noconfirm --workpath build/voice-work --distpath build/voice-bundle packaging/luck.spec
 $voiceBundle = (Resolve-Path build/voice-bundle/Luck).Path
-ISCC.exe /DVersion=1.1.0 /DVoiceBuild=1 "/DBundleDir=$voiceBundle" packaging/windows.iss
+ISCC.exe /DVoiceBuild=1 "/DBundleDir=$voiceBundle" packaging/windows.iss
 Remove-Item Env:LUCK_BUNDLE_WHISPER
 ```
 
-O resultado é `dist/Luck-Setup-1.1.0-windows-x64-voice.exe`. O instalador padrão e o de voz usam o mesmo perfil e a mesma instalação no Windows. Para manter o runtime de voz ao atualizar, instale a edição correspondente. A edição com voz é construída com o canal automático desativado quando `/DRepository` não é passado.
+O resultado é `dist/Luck-Setup-<versão>-windows-x64-voice.exe`. O instalador padrão e o de voz usam o mesmo perfil e a mesma instalação no Windows. Para manter o runtime de voz ao atualizar, instale a edição correspondente. A edição com voz é construída com o canal automático desativado quando `/DRepository` não é passado.
 
 Em **Preferences → Voice**, escolha Whisper e um modelo. **Download model** mostra o tamanho estimado e pede confirmação. O Luck usa uma revisão fixa da Systran e confere o SHA-256 do arquivo do modelo antes de disponibilizá-lo. A transcrição usa o modelo já preparado ou existente no cache local. Os modelos preparados no perfil podem ser removidos pelo painel.
 
@@ -61,10 +61,15 @@ Em **Preferences → Voice**, escolha Whisper e um modelo. **Download model** mo
 Gere o manifesto a partir do instalador padrão definitivo. O gerador usa o hash real, a URL da release e a identidade de desinstalação do Inno Setup.
 
 ```powershell
-python packaging/winget_manifest.py dist/Luck-Setup-1.1.0-windows-x64.exe build/winget
-winget validate --manifest build/winget/manifests/i/INformigados/LuckAssistant/1.1.0
+$version = python -c 'from luck import __version__; print(__version__)'
+python packaging/winget_manifest.py "dist/Luck-Setup-$version-windows-x64.exe" build/winget
+winget validate --manifest "build/winget/manifests/i/INformigados/LuckAssistant/$version"
 ```
 
 Para disponibilizar o pacote no catálogo, publique primeiro o executável com o nome usado no manifesto. Valide a URL e o hash e envie os manifestos à comunidade do WinGet. [Criação do manifesto](https://learn.microsoft.com/en-us/windows/package-manager/package/manifest) · [Envio e validação](https://learn.microsoft.com/en-us/windows/package-manager/package/winget-validation).
+
+## Auditoria das dependências do Windows
+
+O workflow **Auditar dependências do Windows** pode ser executado manualmente e também roda toda semana. Cada edição gera metadados das dependências Python e um SBOM CycloneDX com avisos conhecidos. Revise os relatórios ao preparar uma distribuição.
 
 [PyInstaller e execução empacotada](https://pyinstaller.org/en/stable/runtime-information.html) · [Inno Setup e instalação por usuário](https://jrsoftware.org/inno-setup/documentation/topic_setup_privilegesrequired.htm) · [Artefatos do GitHub Actions](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts)

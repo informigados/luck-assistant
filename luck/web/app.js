@@ -419,7 +419,7 @@ async function api(path, options = {}) {
     let message = tr("Falha HTTP {status}", { status: response.status });
     try {
       const payload = await response.json();
-      message = payload.error || message;
+      if (typeof payload.error === "string") message = tr(payload.error);
     } catch {
       // O backend pode ter sido encerrado durante a resposta.
     }
@@ -429,14 +429,19 @@ async function api(path, options = {}) {
 }
 
 function updateEvents(events) {
+  const eventLabels = {
+    config: "Configurações", chat: "Conversa", chat_off: "Sem IA", status: "Status", time: "Hora", date: "Data",
+    open_path: "Abrir arquivo ou pasta", open_app: "Abrir aplicativo", find: "Busca local",
+    web_search: "Pesquisa web", web_search_error: "Falha na pesquisa web", shutdown: "Encerrar",
+  };
   const recent = [...events].reverse();
   eventsList.replaceChildren(
     ...recent.map((event) => {
       const item = document.createElement("li");
       const title = document.createElement("strong");
-      title.textContent = `${event.time} · ${event.type}`;
+      title.textContent = `${event.time} · ${tr(eventLabels[event.type] || event.type)}`;
       const body = document.createElement("span");
-      body.textContent = event.message;
+      body.textContent = tr(event.message);
       item.append(title, body);
       return item;
     }),

@@ -11,6 +11,7 @@ import re
 import socket
 import sys
 import threading
+import time
 from dataclasses import asdict
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,6 +20,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import updater
+from .ai_client import OnlineAIClient
 from .assistant import LuckAssistant
 from .config import DATA_DIR, DEFAULT_LOCALE, INSTANCE_ID, validate_config
 from .file_search import search_files
@@ -62,6 +64,9 @@ class LuckHTTPServer(ThreadingHTTPServer):
     def __init__(self, server_address: tuple[str, int]) -> None:
         super().__init__(server_address, LuckHandler)
         self.assistant = LuckAssistant()
+        self.expensive_requests = {path: threading.Lock() for path in (
+            "/api/voice/transcribe", "/api/voice/import", "/api/ai/online/test",
+        )}
 
 
 class LuckHandler(BaseHTTPRequestHandler):
@@ -134,6 +139,7 @@ class LuckHandler(BaseHTTPRequestHandler):
             "/api/conversation/resume",
             "/api/conversation/cancel",
             "/api/ai/local/models",
+            "/api/ai/online/test",
             "/api/search/web",
             "/api/search/files",
             "/api/reminders",
@@ -150,6 +156,17 @@ class LuckHandler(BaseHTTPRequestHandler):
             self._send_error(HTTPStatus.NOT_FOUND, "Rota não encontrada.")
             return
 
+        gate = self.server.expensive_requests.get(path)
+        if gate is not None and not gate.acquire(blocking=False):
+            self._send_error(HTTPStatus.TOO_MANY_REQUESTS, "A operação já está em andamento. Tente novamente em instantes.")
+            return
+        try:
+            self._handle_post(path, query)
+        finally:
+            if gate is not None:
+                gate.release()
+
+    def _handle_post(self, path: str, query: str) -> None:
         try:
             if path == "/api/voice/stop":
                 if self._read_body(MAX_JSON_BODY) is None:
@@ -228,6 +245,13 @@ class LuckHandler(BaseHTTPRequestHandler):
                 config = self.server.assistant.config_snapshot()
                 names = OllamaClient(config.ollama_url).installed_models()
                 self._send_json({"connected": names is not None, "models": (names or [])[:100]})
+                return
+            if path == "/api/ai/online/test":
+                config = self.server.assistant.config_snapshot()
+                if config.ai_mode != "online":
+                    raise ValueError("Selecione e salve o modo de IA online antes de testar.")
+                client = OnlineAIClient(config.online_ai_url, config.online_ai_model, config.online_ai_key_env)
+                self._send_json({"status": client.check_connection()})
                 return
 
             if path in {"/api/message", "/api/message/stream", "/api/conversation/reset",
@@ -383,15 +407,27 @@ class LuckHandler(BaseHTTPRequestHandler):
         if length > limit:
             self._send_error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "Corpo da requisição muito grande.")
             return None
+        body = bytearray()
+        deadline = time.monotonic() + 45
         try:
-            body = self.rfile.read(length)
+            while len(body) < length:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError
+                self.connection.settimeout(min(remaining, self.timeout))
+                chunk = self.rfile.read1(min(length - len(body), 128 * 1024))
+                if not chunk:
+                    break
+                body.extend(chunk)
         except TimeoutError:
             self._send_error(HTTPStatus.REQUEST_TIMEOUT, "Tempo esgotado ao receber a requisição.")
             return None
+        finally:
+            self.connection.settimeout(self.timeout)
         if len(body) != length:
             self._send_error(HTTPStatus.BAD_REQUEST, "Corpo da requisição incompleto.")
             return None
-        return body
+        return bytes(body)
 
     def _read_multipart_files(self) -> list[tuple[str, bytes]] | None:
         if self.headers.get_content_type() != "multipart/form-data":

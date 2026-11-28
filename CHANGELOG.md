@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0
+
+- Conversation saving and retention are aligned in one row when space permits.
+- First-run shortcuts for AI and voice, plus online provider verification without sending messages or history.
+- Activity labels and operation feedback now follow the selected interface language.
+- Concurrent voice uploads and transcriptions are limited, with a total deadline for reading request bodies.
+- A Windows dependency audit produces package metadata and a CycloneDX report for the standard and offline voice builds.
+
 ## 1.1.0
 
 - Named conversations with versioned JSON backups, import, and optional retention in the browser profile.

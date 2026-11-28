@@ -102,8 +102,10 @@
             <summary>Opções da conversa</summary>
             <p class="field-hint">A IA usa até 12 mensagens recentes desta sessão como contexto.</p>
             <p id="contextUsage" class="field-hint" hidden></p>
-            <label><input id="rememberChat" type="checkbox" /><span>Guardar conversa neste navegador</span></label>
-            <label class="conversation-retention"><span>Retenção</span><select id="chatRetention"><option value="0">Até excluir</option><option value="30">30 dias</option><option value="90">90 dias</option></select></label>
+            <div class="conversation-preferences">
+              <label><input id="rememberChat" type="checkbox" /><span>Guardar conversa neste navegador</span></label>
+              <label class="conversation-retention"><span>Retenção</span><select id="chatRetention"><option value="0">Até excluir</option><option value="30">30 dias</option><option value="90">90 dias</option></select></label>
+            </div>
             <div class="chat-actions">
               <button class="icon-button" id="renameChat" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg><span>Renomear</span></button>
               <button class="icon-button" id="exportChat" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Exportar</span></button>
@@ -161,6 +163,14 @@
         </nav>
 
         <section class="inspector-panel active" id="settingsPanel" role="tabpanel" aria-labelledby="settingsTab">
+          <details class="setup-guide" id="setupGuide">
+            <summary>Primeiros passos</summary>
+            <p>Escolha como o Luck conversa, escuta e fala.</p>
+            <div class="setup-guide-links">
+              <button class="icon-button secondary-button" type="button" data-setup-target="aiMode"><svg class="icon" aria-hidden="true"><use href="#i-brain"/></svg><span>Configurar IA</span></button>
+              <button class="icon-button secondary-button" type="button" data-setup-target="sttProvider"><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg><span>Configurar voz</span></button>
+            </div>
+          </details>
           <form id="configForm" class="settings-form">
             <fieldset>
               <legend><svg class="icon"><use href="#i-brain"/></svg><span>Inteligência</span></legend>
@@ -179,7 +189,10 @@
                 <label><span>Endpoint compatível</span><input id="onlineAiUrl" name="online_ai_url" type="url" value="https://api.openai.com/v1" /></label>
                 <label><span>Modelo online</span><input id="onlineAiModel" name="online_ai_model" maxlength="128" /></label>
                 <label><span>Variável da chave</span><input id="onlineAiKeyEnv" name="online_ai_key_env" maxlength="64" value="LUCK_ONLINE_API_KEY" /></label>
-                <small class="field-hint">A chave fica em uma variável do Windows e nunca é salva pelo Luck.</small>
+                <small class="field-hint">O Luck lê a chave da variável de ambiente indicada.</small>
+                <button class="icon-button secondary-button" id="testOnlineAi" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg><span>Testar acesso ao provedor</span></button>
+                <small class="field-hint">Consulta os modelos do provedor sem enviar mensagens ou histórico.</small>
+                <p class="field-hint setup-test-status" id="onlineAiTestStatus" role="status"></p>
               </div>
             </fieldset>
 
@@ -190,6 +203,7 @@
               <label><span id="ttsRateLabel">Velocidade</span><input id="ttsRate" name="tts_rate" type="range" min="-10" max="10" value="0" aria-labelledby="ttsRateLabel" /><output id="ttsRateValue" for="ttsRate">0</output></label>
               <button class="secondary-button icon-button" id="previewVoiceBtn" type="button"><svg class="icon"><use href="#i-play"/></svg><span>Ouvir prévia</span></button>
               <label><span>Reconhecimento de fala</span><select id="sttProvider" name="stt_provider"><option value="browser">Navegador</option><option value="whisper">Whisper offline</option></select></label>
+              <p class="field-hint">O navegador pode pedir acesso ao microfone. Para usar Whisper offline, prepare um modelo abaixo.</p>
               <label id="sttModelField" hidden><span>Modelo Whisper</span><select id="sttModel" name="stt_model"><option value="tiny">Tiny — mais rápido</option><option value="base">Base</option><option value="small">Small — recomendado</option><option value="medium">Medium</option><option value="large-v3">Large v3 — mais preciso</option></select></label>
               <div id="whisperTools" hidden>
                 <p id="whisperModelStatus" class="field-hint" role="status"></p>
@@ -301,6 +315,7 @@
     <script src="/static/i18n.js"></script>
     <script src="/static/conversations.js"></script>
     <script src="/static/app.js"></script>
+    <script src="/static/setup.js"></script>
     <script src="/static/voice-models.js"></script>
     <script src="/static/tools.js"></script>
     <script src="/static/help.js"></script>

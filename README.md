@@ -19,15 +19,16 @@ The Windows installer includes Python and opens a desktop window using Microsoft
 
 ## 💬 Talk to Luck
 
+- Open **Getting started** in **Settings** for shortcuts to AI and voice setup.
 - Try **Time**, **Downloads**, or **Search** in the quick actions. If the wake word is required, start typed and spoken messages with `Luck,`. Change this under **Activation and system**.
 - For local AI, install Ollama and download a model, for example `ollama pull llama3.2:3b`. **Test Ollama connection** checks the saved address and lists installed models. Luck streams replies with a **Cancel reply** control. A custom Ollama address receives the prompt and recent context.
 - Under **Reply length**, choose **Adaptive**, **Short**, **Medium**, or **Detailed**. Adaptive uses brief answers for simple prompts and more space when the task calls for it. You can also ask for a one-sentence explanation or a step-by-step answer in the message.
-- For online AI, set a compatible chat completions endpoint and define `LUCK_ONLINE_API_KEY` before starting Luck, or select another environment variable ending in `_API_KEY`. The remote endpoint must use HTTPS. The provider receives your message and recent conversation context.
+- For online AI, set a compatible chat completions endpoint and define `LUCK_ONLINE_API_KEY` before starting Luck, or select another environment variable ending in `_API_KEY`. The remote endpoint must use HTTPS. After saving the settings, use **Test provider access** to see whether the configured model appears in the provider's model list, without sending a message or chat history. The provider receives your message and recent context when you chat.
 - Select **Talk** and grant microphone access if prompted. Recognition in a browser or desktop web runtime depends on its supported speech services. On Windows, native voices are available for playback. For offline transcription, use the Python installation with `pip install ".[voz]"` and select **Whisper**.
 
 ## 🧰 Conversations and tools
 
-- Open **Conversation options** to enable saved conversations and choose a retention period. Use **New conversation** to start another chat, and **Back up all** or **Import** to move saved conversations as JSON.
+- Open **Conversation options** to enable saved conversations and choose a retention period next to the save control. Use **New conversation** to start another chat, and **Back up all** or **Import** to move saved conversations as JSON.
 - Open **Tools** to search the web by provider and date, find files by name or text in your configured folder, and create reminders. On Windows, enable reminder notifications and start Luck in tray mode to receive due reminders.
 - Open **Help** for tips on AI, voice, conversations, and search. **About** shows version and update information, the authors, and the project link.
 
